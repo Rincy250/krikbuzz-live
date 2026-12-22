@@ -1,0 +1,79 @@
+package com.krikbuzz.match;
+
+import com.krikbuzz.common.ApiException;
+import com.krikbuzz.match.Scorecard.MatchDetail;
+import com.krikbuzz.match.Scorecard.MatchView;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Random;
+import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+@Service
+public class LiveMatchService {
+    private final MatchRepository matches;
+    private final BallRepository balls;
+    private final BallSimulator simulator = new BallSimulator(new Random());
+    private final Map<String, MatchState> states = new ConcurrentHashMap<>();
+
+    public LiveMatchService(MatchRepository matches, BallRepository balls) {
+        this.matches = matches;
+        this.balls = balls;
+    }
+
+    /**
+     * Bowls one ball: decide it, save it, and only then change the score. "synchronized" means
+     * the timer and an admin can never bowl at the same moment and get the same seq.
+     */
+    public synchronized Optional<Ball> bowl(String matchId) {
+        MatchState state = state(matchId);
+        Ball ball = simulator.bowl(state);
+        if (!balls.save(matchId, ball)) {
+            // Another server bowled this seq first. Forget our copy and reload it next time.
+            states.remove(matchId);
+            return Optional.empty();
+        }
+        state.add(ball);
+        return Optional.of(ball);
+    }
+
+    public List<Ball> bowlMany(String matchId, int count) {
+        List<Ball> bowled = new ArrayList<>();
+        for (int i = 0; i < count; i++) bowl(matchId).ifPresent(bowled::add);
+        return bowled;
+    }
+
+    public List<Ball> ballsAfter(String matchId, int seq, int limit) {
+        find(matchId);
+        return balls.after(matchId, seq, limit);
+    }
+
+    public List<MatchView> all() {
+        return matches.findAll().stream().map(this::view).toList();
+    }
+
+    public MatchDetail detail(String matchId) {
+        return new MatchDetail(view(find(matchId)), state(matchId).cards());
+    }
+
+    private MatchView view(CricketMatch m) {
+        return new MatchView(m.getId(), m.getTeamA(), m.getTeamB(), m.getOvers(), m.getStatus(),
+                state(m.getId()).score());
+    }
+
+    /** From memory if we have it, otherwise rebuilt from the balls in the database. */
+    private MatchState state(String matchId) {
+        return states.computeIfAbsent(matchId, id -> {
+            CricketMatch m = find(id);
+            return new MatchState(m.getTeamA(), m.getTeamB(), m.getOvers(), balls.ofCurrentGame(id));
+        });
+    }
+
+    private CricketMatch find(String matchId) {
+        return matches.findById(matchId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Match not found"));
+    }
+}

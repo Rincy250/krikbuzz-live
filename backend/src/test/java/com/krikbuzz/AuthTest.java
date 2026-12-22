@@ -17,7 +17,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-@SpringBootTest
+@SpringBootTest(properties = "app.simulator-enabled=false")
 @AutoConfigureMockMvc
 class AuthTest {
     @Autowired MockMvc mvc;
@@ -77,14 +77,14 @@ class AuthTest {
 
     @Test
     void onlyAdminsCanSimulate() throws Exception {
-        String path = "/api/matches/demo/simulate";
+        String path = "/api/matches/no-such-match/simulate";
         mvc.perform(post(path)).andExpect(status().isUnauthorized());
         mvc.perform(post(path).header("Authorization", "Bearer fake")).andExpect(status().isUnauthorized());
         mvc.perform(post(path).header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
 
         db.update("UPDATE users SET role = 'admin' WHERE email = ?", email);
-        // 501 means the admin got past security; the simulator itself comes in Step 2
-        mvc.perform(post(path).header("Authorization", "Bearer " + token)).andExpect(status().isNotImplemented());
+        // 404 means the admin got past security, and then the match was not found
+        mvc.perform(post(path).header("Authorization", "Bearer " + token)).andExpect(status().isNotFound());
     }
 
     @Test

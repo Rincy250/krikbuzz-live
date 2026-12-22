@@ -39,6 +39,9 @@ CREATE TABLE IF NOT EXISTS balls (
   PRIMARY KEY (match_id, seq)
 );
 
+-- Finds the balls of one game quickly, even when there are millions of balls.
+CREATE INDEX IF NOT EXISTS balls_by_game ON balls (match_id, game_no);
+
 -- The UNIQUE rule is what stops double predictions, even for two requests at once.
 CREATE TABLE IF NOT EXISTS predictions (
   id         SERIAL PRIMARY KEY,
