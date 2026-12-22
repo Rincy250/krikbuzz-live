@@ -3,12 +3,14 @@ package com.krikbuzz.match;
 import com.krikbuzz.common.ApiException;
 import com.krikbuzz.match.Scorecard.MatchDetail;
 import com.krikbuzz.match.Scorecard.MatchView;
+import com.krikbuzz.match.Scorecard.Score;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -18,6 +20,16 @@ public class LiveMatchService {
     private final BallRepository balls;
     private final BallSimulator simulator = new BallSimulator(new Random());
     private final Map<String, MatchState> states = new ConcurrentHashMap<>();
+    private final List<BallListener> listeners = new CopyOnWriteArrayList<>();
+
+    /** Told about every ball right after it is saved. The WebSocket hub listens here. */
+    public interface BallListener {
+        void bowled(String matchId, Ball ball, Score score);
+    }
+
+    public void onBall(BallListener listener) {
+        listeners.add(listener);
+    }
 
     public LiveMatchService(MatchRepository matches, BallRepository balls) {
         this.matches = matches;
@@ -37,6 +49,8 @@ public class LiveMatchService {
             return Optional.empty();
         }
         state.add(ball);
+        Score score = state.score();
+        listeners.forEach(listener -> listener.bowled(matchId, ball, score));
         return Optional.of(ball);
     }
 
@@ -49,6 +63,11 @@ public class LiveMatchService {
     public List<Ball> ballsAfter(String matchId, int seq, int limit) {
         find(matchId);
         return balls.after(matchId, seq, limit);
+    }
+
+    /** The seq of the newest ball, or 0 if none has been bowled. */
+    public int lastSeq(String matchId) {
+        return state(matchId).score().lastSeq();
     }
 
     public List<MatchView> all() {
@@ -72,7 +91,7 @@ public class LiveMatchService {
         });
     }
 
-    private CricketMatch find(String matchId) {
+    public CricketMatch find(String matchId) {
         return matches.findById(matchId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Match not found"));
     }

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Krikbuzz Live: feed check</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 24px auto; padding: 0 16px; background: #0d1117; color: #e6edf3; }
+  h1 { font-size: 20px; }
+  #score { font-size: 32px; font-weight: 700; margin: 8px 0; }
+  #status { color: #8b949e; }
+  ol { padding-left: 0; list-style: none; }
+  li { padding: 6px 0; border-bottom: 1px solid #21262d; font-variant-numeric: tabular-nums; }
+  .w { color: #ff7b72; } .b { color: #7ee787; }
+</style>
+</head>
+<body>
+<h1>Krikbuzz Live: feed check</h1>
+<p>A temporary page that shows the WebSocket feed. The real app comes in Step 7.</p>
+<div id="score" aria-live="polite">Loading…</div>
+<p id="status">Connecting…</p>
+<ol id="feed"></ol>
+<script>
+  const feed = document.getElementById('feed');
+  const statusEl = document.getElementById('status');
+  const scoreEl = document.getElementById('score');
+  let lastSeq = null;
+
+  function show(score) {
+    scoreEl.textContent = score.battingTeam + ' ' + score.runs + '/' + score.wickets + ' (' + score.overs + ')';
+  }
+
+  function addBall(b) {
+    const li = document.createElement('li');
+    const what = b.wicketType ? 'OUT, ' + b.wicketType : b.extraType ? b.extraType + ' +' + b.runs : b.runs + ' run(s)';
+    li.textContent = '#' + b.seq + '  ' + b.over + '.' + b.ballInOver + '  ' + b.bowler + ' to ' + b.batter + ': ' + what;
+    if (b.wicketType) li.className = 'w'; else if (b.runsBat >= 4) li.className = 'b';
+    feed.prepend(li);
+    while (feed.children.length > 30) feed.lastChild.remove();
+  }
+
+  async function start() {
+    const res = await fetch('/api/matches/demo');
+    const data = await res.json();
+    show(data.match.score);
+    if (lastSeq === null) lastSeq = data.match.score.lastSeq;
+    connect();
+  }
+
+  function connect() {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const ws = new WebSocket(proto + '://' + location.host + '/ws?matchId=demo&since=' + lastSeq);
+    ws.onopen = () => statusEl.textContent = 'Live. Missed balls are replayed if you reconnect.';
+    ws.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      if (msg.type !== 'ball' || msg.seq <= lastSeq) return;
+      lastSeq = msg.seq;
+      addBall(msg);
+      if (msg.score) show(msg.score);
+    };
+    ws.onclose = () => {
+      statusEl.textContent = 'Connection lost. Reconnecting from ball ' + lastSeq + '…';
+      setTimeout(connect, 2000);
+    };
+  }
+
+  start().catch(() => statusEl.textContent = 'Could not load the match.');
+</script>
+</body>
+</html>
