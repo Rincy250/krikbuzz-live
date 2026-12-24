@@ -20,6 +20,8 @@ public class LiveMatchService {
     private final BallRepository balls;
     private final BallSimulator simulator = new BallSimulator(new Random());
     private final Map<String, MatchState> states = new ConcurrentHashMap<>();
+    // Matches never change, so after the first lookup we keep them in memory.
+    private final Map<String, CricketMatch> known = new ConcurrentHashMap<>();
     private final List<BallListener> listeners = new CopyOnWriteArrayList<>();
 
     /** Told about every ball right after it is saved. The WebSocket hub listens here. */
@@ -114,7 +116,11 @@ public class LiveMatchService {
     }
 
     public CricketMatch find(String matchId) {
-        return matches.findById(matchId)
+        CricketMatch cached = known.get(matchId);
+        if (cached != null) return cached;
+        CricketMatch match = matches.findById(matchId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Match not found"));
+        known.put(matchId, match);
+        return match;
     }
 }

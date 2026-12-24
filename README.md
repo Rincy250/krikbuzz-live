@@ -25,6 +25,8 @@ In `backend`, run `mvn test`. Tests use the database in `.env` and delete what t
 | POST | `/api/matches/:id/predictions` | Logged in. `{innings, over, bucket}` with bucket `0-5`, `6-10` or `11+` |
 | GET | `/api/matches/:id/predictions` | Logged in. Your predictions and points |
 | GET | `/api/matches/:id/leaderboard` | Top 50 fans of the match |
+| POST | `/api/matches/:id/chat` | Logged in. `{text}`. 400 bad text, 429 too fast, 422 blocked |
+| GET | `/api/matches/:id/chat` | The newest 50 messages |
 | WS | `/ws?matchId=<id>&since=<seq>` | Missed balls after `seq`, then every new ball |
 
 ## Predictions
@@ -33,6 +35,15 @@ In `backend`, run `mvn test`. Tests use the database in `.env` and delete what t
 - One prediction per fan per over. A second one gets **409 Conflict**, even if both arrive at the same moment, because the database has a UNIQUE rule on (fan, match, game, innings, over).
 - When the over ends: **10 points** for the right bucket, **3** for the bucket next to it (0-5 and 6-10, or 6-10 and 11+), **0** otherwise. Live fans then get a `{"type":"leaderboard"}` message on the WebSocket.
 - If an innings ends early, predictions for overs that were never bowled stay unscored.
+
+## Fan chat
+- 1 to 280 characters, logged-in fans only.
+- **Rate limit:** 5 messages per fan in any 10 seconds (a sliding window). The 6th gets **429**. Blocked messages count too.
+- **Moderation, two layers:** a quick word check catches obvious abuse (including tricks like `f u c k` or `sh1t`) instantly, even if the AI is down. Everything else is judged by the AI. Abuse gets **422** and is never saved or shown.
+- Accepted messages are saved, then pushed to live fans as `{"type":"chat"}`.
+
+## AI setup
+Any OpenAI-style API works. Set `LLM_API_KEY` (and `LLM_BASE_URL` / `LLM_MODEL` to switch provider). The default is Gemini. `LLM_MAX_PER_MINUTE` keeps calls inside the free plan's limit; when the AI is off, slow or over budget, every feature falls back safely instead of failing.
 
 ## How a reconnecting fan gets missed balls
 1. The fan reconnects with the last `seq` it saw.
@@ -47,3 +58,4 @@ Every ball is saved before it is sent, so the database is always the full record
 - [x] Step 2: ball simulator, scorecard, `balls?since=`
 - [x] Step 3: WebSocket fan-out, reconnect replay, deploy
 - [x] Step 4: predictions, locking, scoring, live leaderboard
+- [x] Step 5: fan chat, rate limit, AI moderation

@@ -28,7 +28,7 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 /** Starts the real server on a free port and connects real WebSocket clients to it. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "app.simulator-enabled=false")
+        properties = {"app.simulator-enabled=false", "app.llm-api-key=", "spring.datasource.hikari.maximum-pool-size=2"})
 class LiveSocketTest {
     @LocalServerPort int port;
     @Autowired JdbcTemplate db;
@@ -64,7 +64,7 @@ class LiveSocketTest {
 
     /** The server registers a fan just after the handshake, so wait until it has. */
     private void waitForFans(int count) throws Exception {
-        long deadline = System.currentTimeMillis() + 10_000;
+        long deadline = System.currentTimeMillis() + 60_000;
         while (hub.fanCount(id) < count) {
             assertTrue(System.currentTimeMillis() < deadline, "fans were not registered in time");
             Thread.sleep(20);

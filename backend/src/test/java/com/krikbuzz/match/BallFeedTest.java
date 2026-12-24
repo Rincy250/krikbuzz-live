@@ -16,7 +16,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** Uses its own match in the real database, and deletes it afterwards. */
-@SpringBootTest(properties = "app.simulator-enabled=false")
+@SpringBootTest(properties = {"app.simulator-enabled=false", "app.llm-api-key=", "spring.datasource.hikari.maximum-pool-size=2"})
 @AutoConfigureMockMvc
 class BallFeedTest {
     @Autowired MockMvc mvc;

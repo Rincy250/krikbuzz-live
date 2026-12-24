@@ -61,15 +61,19 @@ public class MatchHub {
         FanConnection connection = new FanConnection(fan, start);
         rooms.computeIfAbsent(matchId, id -> ConcurrentHashMap.newKeySet()).add(connection);
         try {
-            int from = start;
-            List<Ball> page;
-            do {
-                page = live.ballsAfter(matchId, from, PAGE);
-                for (Ball ball : page) {
-                    connection.sendMissed(ball.seq(), json.writeValueAsString(ball));
-                    from = ball.seq();
-                }
-            } while (page.size() == PAGE);
+            // Only read the database if this fan really missed balls. A new fan, or one
+            // who was away for a moment, connects without touching the database at all.
+            if (start < live.lastSeq(matchId)) {
+                int from = start;
+                List<Ball> page;
+                do {
+                    page = live.ballsAfter(matchId, from, PAGE);
+                    for (Ball ball : page) {
+                        connection.sendMissed(ball.seq(), json.writeValueAsString(ball));
+                        from = ball.seq();
+                    }
+                } while (page.size() == PAGE);
+            }
             connection.goLive();
         } catch (Exception e) {
             leave(matchId, connection);
