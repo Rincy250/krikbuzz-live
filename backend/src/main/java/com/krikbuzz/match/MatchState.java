@@ -13,7 +13,7 @@ public class MatchState {
 
     /** Where the next ball will be bowled. */
     public record NextBall(int seq, int gameNo, int innings, int over, int legalBallsInOver,
-                           String battingTeam, String batter, String bowler) {}
+                           boolean overStarted, String battingTeam, String batter, String bowler) {}
 
     private final String teamA;
     private final String teamB;
@@ -49,8 +49,25 @@ public class MatchState {
         Innings next = inningsForNextBall();
         boolean newGame = next != current() && next.number == 1;
         int over = next.currentOver();
+        boolean overStarted = next == current() && next.deliveriesInOver > 0;
         return new NextBall(lastSeq + 1, newGame ? gameNo + 1 : gameNo, next.number, over,
-                next.legalBalls % 6, next.battingTeam, next.striker(), next.bowlerFor(over));
+                next.legalBalls % 6, overStarted, next.battingTeam, next.striker(), next.bowlerFor(over));
+    }
+
+    /**
+     * The first over that fans can still predict: the next over if no ball of it
+     * has been bowled yet, otherwise the one after it.
+     */
+    public synchronized Scorecard.Over openOver() {
+        NextBall next = nextBall();
+        if (!next.overStarted()) return new Scorecard.Over(next.gameNo(), next.innings(), next.over());
+        if (next.over() < overs) return new Scorecard.Over(next.gameNo(), next.innings(), next.over() + 1);
+        if (next.innings() == 1) return new Scorecard.Over(next.gameNo(), 2, 1);
+        return new Scorecard.Over(next.gameNo() + 1, 1, 1);
+    }
+
+    public int overs() {
+        return overs;
     }
 
     private Innings current() {

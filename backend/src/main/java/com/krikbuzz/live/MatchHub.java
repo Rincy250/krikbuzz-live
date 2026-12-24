@@ -99,7 +99,22 @@ public class MatchHub {
         }));
     }
 
-    private void bowled(String matchId, Ball ball, Score score) {
+    /** Sends a non-ball message, like a leaderboard update, to every live fan of a match. */
+    public void broadcastInfo(String matchId, String message) {
+        broadcaster.execute(() -> {
+            Set<FanConnection> room = rooms.get(matchId);
+            if (room == null) return;
+            for (FanConnection c : room) {
+                try {
+                    c.sendInfo(message);
+                } catch (Exception e) {
+                    drop(matchId, c);
+                }
+            }
+        });
+    }
+
+    private void bowled(String matchId, Ball ball, Score score, boolean overFinished) {
         broadcaster.execute(() -> {
             Set<FanConnection> room = rooms.get(matchId);
             if (room == null || room.isEmpty()) return;

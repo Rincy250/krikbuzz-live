@@ -106,7 +106,7 @@ class LiveSocketTest {
         List<Listener> fans = new ArrayList<>();
         for (int i = 0; i < 50; i++) fans.add(connect("matchId=" + id + "&since=0"));
         waitForFans(50);
-        int seq = live.bowl(id).orElseThrow().seq();
+        int seq = live.bowl(id).orElseThrow().seq(); // the save itself is not part of the 1 second
         long start = System.nanoTime();
         for (Listener fan : fans) {
             String message = fan.messages.poll(1, TimeUnit.SECONDS);

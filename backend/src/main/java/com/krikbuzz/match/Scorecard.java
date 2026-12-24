@@ -18,7 +18,12 @@ public class Scorecard {
     public record InningsCard(int innings, String battingTeam, int runs, int wickets, String overs,
                               double runRate, int extras, List<BatterLine> batting, List<BowlerLine> bowling) {}
 
-    public record MatchView(String id, String teamA, String teamB, int overs, String status, Score score) {}
+    /** One over of one game, e.g. game 3, innings 1, over 4. */
+    public record Over(int gameNo, int innings, int over) {}
+
+    /** openOver is the first over fans can still predict. */
+    public record MatchView(String id, String teamA, String teamB, int overs, String status, Score score,
+                            Over openOver) {}
 
     public record MatchDetail(MatchView match, List<InningsCard> innings) {}
 

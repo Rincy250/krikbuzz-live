@@ -24,7 +24,8 @@ public class LiveMatchService {
 
     /** Told about every ball right after it is saved. The WebSocket hub listens here. */
     public interface BallListener {
-        void bowled(String matchId, Ball ball, Score score);
+        /** overFinished is true when this ball was the last one of its over. */
+        void bowled(String matchId, Ball ball, Score score, boolean overFinished);
     }
 
     public void onBall(BallListener listener) {
@@ -50,7 +51,10 @@ public class LiveMatchService {
         }
         state.add(ball);
         Score score = state.score();
-        listeners.forEach(listener -> listener.bowled(matchId, ball, score));
+        MatchState.NextBall next = state.nextBall();
+        boolean overFinished = next.gameNo() != ball.gameNo() || next.innings() != ball.innings()
+                || next.over() != ball.over();
+        listeners.forEach(listener -> listener.bowled(matchId, ball, score, overFinished));
         return Optional.of(ball);
     }
 
@@ -70,6 +74,23 @@ public class LiveMatchService {
         return state(matchId).score().lastSeq();
     }
 
+    /** The first over fans can still predict. */
+    public Scorecard.Over openOver(String matchId) {
+        return state(matchId).openOver();
+    }
+
+    public int oversPerInnings(String matchId) {
+        return state(matchId).overs();
+    }
+
+    /**
+     * Runs the action while no ball can be bowled. bowl() uses the same lock, so a
+     * prediction can never slip in just as its over starts.
+     */
+    public synchronized <T> T withBowlingPaused(java.util.function.Supplier<T> action) {
+        return action.get();
+    }
+
     public List<MatchView> all() {
         return matches.findAll().stream().map(this::view).toList();
     }
@@ -79,8 +100,9 @@ public class LiveMatchService {
     }
 
     private MatchView view(CricketMatch m) {
+        MatchState state = state(m.getId());
         return new MatchView(m.getId(), m.getTeamA(), m.getTeamB(), m.getOvers(), m.getStatus(),
-                state(m.getId()).score());
+                state.score(), state.openOver());
     }
 
     /** From memory if we have it, otherwise rebuilt from the balls in the database. */

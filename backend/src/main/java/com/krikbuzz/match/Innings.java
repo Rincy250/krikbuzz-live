@@ -18,6 +18,7 @@ class Innings {
     int wickets;
     int legalBalls;
     int extras;
+    int deliveriesInOver; // every ball in the current over, wides and no-balls included
 
     private final int maxBalls;
     private final List<String> batters;
@@ -48,6 +49,7 @@ class Innings {
         runs += ball.runs();
         extras += ball.extras();
         if (ball.legal()) legalBalls++;
+        deliveriesInOver++;
 
         BatterStats batter = batting.get(striker());
         batter.runs += ball.runsBat();
@@ -73,7 +75,10 @@ class Innings {
         // The batters cross on odd runs. The one run for a wide or no-ball is not run.
         int ranBetweenWickets = byes ? ball.extras() : ball.runsBat();
         if (ranBetweenWickets % 2 == 1) swapEnds();
-        if (ball.legal() && legalBalls % 6 == 0) swapEnds();
+        if (ball.legal() && legalBalls % 6 == 0) {
+            swapEnds();
+            deliveriesInOver = 0;
+        }
     }
 
     private void swapEnds() {

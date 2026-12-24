@@ -40,6 +40,14 @@ public class FanConnection {
         lastSent = seq;
     }
 
+    /** A message that is not a ball. Only live fans get it; it is never replayed. */
+    void sendInfo(String message) throws Exception {
+        synchronized (this) {
+            if (!live) return;
+        }
+        fan.send(message);
+    }
+
     /** Sends whatever queued up while catching up, then switches to live. */
     void goLive() throws Exception {
         while (true) {

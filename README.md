@@ -22,7 +22,17 @@ In `backend`, run `mvn test`. Tests use the database in `.env` and delete what t
 | GET | `/api/matches/:id` | Score plus batting and bowling cards |
 | GET | `/api/matches/:id/balls?since=<seq>` | Every ball after `seq`, oldest first |
 | POST | `/api/matches/:id/simulate` | Admin only. Bowls 1 to 36 balls now |
+| POST | `/api/matches/:id/predictions` | Logged in. `{innings, over, bucket}` with bucket `0-5`, `6-10` or `11+` |
+| GET | `/api/matches/:id/predictions` | Logged in. Your predictions and points |
+| GET | `/api/matches/:id/leaderboard` | Top 50 fans of the match |
 | WS | `/ws?matchId=<id>&since=<seq>` | Missed balls after `seq`, then every new ball |
+
+## Predictions
+- `GET /api/matches/:id` returns `openOver`: the first over that can still be predicted.
+- An over **locks when its first ball is bowled**, wides included. A late prediction gets **423 Locked**.
+- One prediction per fan per over. A second one gets **409 Conflict**, even if both arrive at the same moment, because the database has a UNIQUE rule on (fan, match, game, innings, over).
+- When the over ends: **10 points** for the right bucket, **3** for the bucket next to it (0-5 and 6-10, or 6-10 and 11+), **0** otherwise. Live fans then get a `{"type":"leaderboard"}` message on the WebSocket.
+- If an innings ends early, predictions for overs that were never bowled stay unscored.
 
 ## How a reconnecting fan gets missed balls
 1. The fan reconnects with the last `seq` it saw.
@@ -36,3 +46,4 @@ Every ball is saved before it is sent, so the database is always the full record
 - [x] Step 1: database schema, auth, roles
 - [x] Step 2: ball simulator, scorecard, `balls?since=`
 - [x] Step 3: WebSocket fan-out, reconnect replay, deploy
+- [x] Step 4: predictions, locking, scoring, live leaderboard
