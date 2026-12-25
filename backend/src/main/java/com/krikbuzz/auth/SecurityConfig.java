@@ -36,6 +36,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/health", "/api/auth/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/matches/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/matches/*/simulate").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/matches/*/ask").permitAll() // limited per address
                 .requestMatchers("/api/**").authenticated()
                 .anyRequest().permitAll())
             .exceptionHandling(e -> e

@@ -66,6 +66,10 @@ public class LiveMatchService {
         return bowled;
     }
 
+    public BallRepository balls() {
+        return balls;
+    }
+
     public List<Ball> ballsAfter(String matchId, int seq, int limit) {
         find(matchId);
         return balls.after(matchId, seq, limit);

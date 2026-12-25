@@ -37,6 +37,19 @@ public class BallRepository {
                 ROW, matchId, seq, limit);
     }
 
+    /** Balls with no commentary yet, oldest first. */
+    public List<Ball> withoutCommentary(String matchId, int fromSeq, int toSeq, int limit) {
+        return db.query("""
+                SELECT * FROM balls WHERE match_id = ? AND commentary IS NULL AND seq > ? AND seq <= ?
+                ORDER BY seq LIMIT ?""", ROW, matchId, fromSeq, toSeq, limit);
+    }
+
+    /** Only fills an empty line, so two servers can never overwrite each other. */
+    public boolean setCommentary(String matchId, int seq, String text) {
+        return db.update("UPDATE balls SET commentary = ? WHERE match_id = ? AND seq = ? AND commentary IS NULL",
+                text, matchId, seq) == 1;
+    }
+
     public List<Ball> ofCurrentGame(String matchId) {
         return db.query("""
                 SELECT * FROM balls WHERE match_id = ? AND game_no =

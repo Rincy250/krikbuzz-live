@@ -5,19 +5,19 @@ import java.util.Deque;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** At most `limit` actions per user in any `windowMs` window (a sliding window). */
+/** At most `limit` actions per key (a user id or an address) in any `windowMs` window. */
 public class RateLimiter {
     private final int limit;
     private final long windowMs;
-    private final Map<Integer, Deque<Long>> byUser = new ConcurrentHashMap<>();
+    private final Map<Object, Deque<Long>> byUser = new ConcurrentHashMap<>();
 
     public RateLimiter(int limit, long windowMs) {
         this.limit = limit;
         this.windowMs = windowMs;
     }
 
-    public boolean allow(int userId, long nowMs) {
-        Deque<Long> times = byUser.computeIfAbsent(userId, id -> new ArrayDeque<>());
+    public boolean allow(Object key, long nowMs) {
+        Deque<Long> times = byUser.computeIfAbsent(key, id -> new ArrayDeque<>());
         synchronized (times) {
             while (!times.isEmpty() && nowMs - times.peekFirst() >= windowMs) times.pollFirst();
             if (times.size() >= limit) return false;

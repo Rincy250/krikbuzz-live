@@ -27,6 +27,7 @@ In `backend`, run `mvn test`. Tests use the database in `.env` and delete what t
 | GET | `/api/matches/:id/leaderboard` | Top 50 fans of the match |
 | POST | `/api/matches/:id/chat` | Logged in. `{text}`. 400 bad text, 429 too fast, 422 blocked |
 | GET | `/api/matches/:id/chat` | The newest 50 messages |
+| POST | `/api/matches/:id/ask` | `{question}` → `{answer}`. Open to all, 5 per 30 s per address |
 | WS | `/ws?matchId=<id>&since=<seq>` | Missed balls after `seq`, then every new ball |
 
 ## Predictions
@@ -45,6 +46,18 @@ In `backend`, run `mvn test`. Tests use the database in `.env` and delete what t
 ## AI setup
 Any OpenAI-style API works. Set `LLM_API_KEY` (and `LLM_BASE_URL` / `LLM_MODEL` to switch provider). The default is Gemini. `LLM_MAX_PER_MINUTE` keeps calls inside the free plan's limit; when the AI is off, slow or over budget, every feature falls back safely instead of failing.
 
+## AI commentary
+- Written on its own timer, so the live feed **never waits for the AI**. Balls go out first; their line follows as `{"type":"commentary","seq":...}`.
+- All new balls go to the AI in **one call** (default every 15 s), to stay inside the free plan.
+- The AI sees only each ball's facts: over, bowler, batter, runs, extras, wicket.
+- **Guardrail:** a line with any number not in that ball's data is thrown away. That ball, and any ball the AI can't reach (AI off, over its limit, or after a restart), gets a plain line written from the data. So every ball has a line, and no line invents a number.
+
+## Ask the match: how the AI is stopped from inventing stats
+1. **Common questions are answered with no AI at all**, straight from the scorecard: top scorer, most wickets, sixes, fours, score, run rate, target, who is batting or bowling, result.
+2. Other questions go to the AI with **only this match's stored data**, and it must reply `NOT_IN_DATA` if the data can't answer.
+3. **Any AI answer containing a number that is not in that data is rejected.**
+4. If the AI is off, slow or refuses, the answer is: *"I can only answer from this match's data, and it doesn't tell me that."*
+
 ## How a reconnecting fan gets missed balls
 1. The fan reconnects with the last `seq` it saw.
 2. The server adds the fan to the match's room **first**, so new balls queue up instead of being lost.
@@ -59,3 +72,4 @@ Every ball is saved before it is sent, so the database is always the full record
 - [x] Step 3: WebSocket fan-out, reconnect replay, deploy
 - [x] Step 4: predictions, locking, scoring, live leaderboard
 - [x] Step 5: fan chat, rate limit, AI moderation
+- [x] Step 6: AI commentary, Ask the match
