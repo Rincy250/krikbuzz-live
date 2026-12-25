@@ -1,13 +1,23 @@
-# Stage 1: build the jar with Maven
+# Stage 1: build the React app
+FROM node:22-alpine AS web
+WORKDIR /web
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
+# Stage 2: build the Spring Boot jar, with the React app inside it
 FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /app
-COPY pom.xml .
+COPY backend/pom.xml .
 RUN mvn -q -B dependency:go-offline
-COPY src src
+COPY backend/src src
+# Spring Boot serves everything in static/, so the app and the API share one address
+COPY --from=web /web/dist/ src/main/resources/static/
 # Tests need a database, so they run on your laptop, not here
 RUN mvn -q -B package -DskipTests
 
-# Stage 2: a small image with only Java and the jar
+# Stage 3: a small image with only Java and the jar
 FROM eclipse-temurin:17-jre
 WORKDIR /app
 COPY --from=build /app/target/krikbuzz-live-1.0.0.jar app.jar
