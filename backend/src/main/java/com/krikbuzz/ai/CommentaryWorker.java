@@ -26,7 +26,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "app.simulator-enabled", havingValue = "true")
 public class CommentaryWorker {
     private static final Logger log = LoggerFactory.getLogger(CommentaryWorker.class);
-    private static final int AI_BATCH = 20;
+    private static final int AI_BATCH = 30;
 
     private static final String SYSTEM = """
             You are a lively cricket commentator. For each ball in the JSON array, write one short line
@@ -52,17 +52,20 @@ public class CommentaryWorker {
             String matchId = "demo";
             BallRepository balls = live.balls();
             int last = live.lastSeq(matchId);
-            // Older balls the AI will never get to (for example after a restart) get a plain line.
-            for (Ball b : balls.withoutCommentary(matchId, 0, last - AI_BATCH, 500)) {
-                save(balls, matchId, b, Commentary.plain(b), "plain");
-            }
+            // 1. The newest balls first: one AI call writes all their lines.
             List<Ball> fresh = balls.withoutCommentary(matchId, last - AI_BATCH, last, AI_BATCH);
-            if (fresh.isEmpty()) return;
-            Map<Integer, String> aiLines = askAi(fresh);
-            for (Ball b : fresh) {
-                String line = aiLines.get(b.seq());
-                if (line != null) save(balls, matchId, b, line, "ai");
-                else save(balls, matchId, b, Commentary.plain(b), "plain");
+            if (!fresh.isEmpty()) {
+                Map<Integer, String> aiLines = askAi(fresh);
+                for (Ball b : fresh) {
+                    String line = aiLines.get(b.seq());
+                    if (line != null) save(balls, matchId, b, line, "ai");
+                    else save(balls, matchId, b, Commentary.plain(b), "plain");
+                }
+            }
+            // 2. Then a few older balls the AI never got to (for example after a restart)
+            //    get a plain line, newest first.
+            for (Ball b : balls.olderWithoutCommentary(matchId, last - AI_BATCH, 100)) {
+                save(balls, matchId, b, Commentary.plain(b), "plain");
             }
         } catch (RuntimeException e) {
             log.warn("Commentary run failed, will retry: {}", e.getMessage());

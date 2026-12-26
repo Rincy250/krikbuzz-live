@@ -309,12 +309,16 @@ function LoginDialog({ onDone, onClose }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const first = useRef(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  // Focus the first box only when the dialog opens or switches mode. (New balls
+  // re-render the page every 2 seconds, and must not move the cursor.)
+  useEffect(() => { first.current?.focus(); }, [mode]);
   useEffect(() => {
-    first.current?.focus();
-    const onKey = (e) => e.key === 'Escape' && onClose();
+    const onKey = (e) => e.key === 'Escape' && close.current();
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [mode, onClose]);
+  }, []);
 
   const submit = async (e) => {
     e.preventDefault();

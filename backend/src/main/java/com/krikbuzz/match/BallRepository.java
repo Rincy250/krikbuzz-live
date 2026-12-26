@@ -44,6 +44,13 @@ public class BallRepository {
                 ORDER BY seq LIMIT ?""", ROW, matchId, fromSeq, toSeq, limit);
     }
 
+    /** Older balls with no commentary, newest first, so recent ones are filled first. */
+    public List<Ball> olderWithoutCommentary(String matchId, int belowOrAtSeq, int limit) {
+        return db.query("""
+                SELECT * FROM balls WHERE match_id = ? AND commentary IS NULL AND seq <= ?
+                ORDER BY seq DESC LIMIT ?""", ROW, matchId, belowOrAtSeq, limit);
+    }
+
     /** Only fills an empty line, so two servers can never overwrite each other. */
     public boolean setCommentary(String matchId, int seq, String text) {
         return db.update("UPDATE balls SET commentary = ? WHERE match_id = ? AND seq = ? AND commentary IS NULL",
