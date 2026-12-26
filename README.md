@@ -2,6 +2,27 @@
 
 A real-time cricket match centre with AI commentary, predictions and fan chat.
 
+**Live:** https://krikbuzz-live-49bk.onrender.com (the `demo` match is always live: one ball every ~2 seconds, looping forever)
+
+## Architecture
+```mermaid
+flowchart LR
+  Fan[React app on phone] -- REST /api --> API[Spring Boot]
+  Fan <-- WebSocket /ws --> Hub[MatchHub]
+  Sim[Ball simulator<br/>1 ball / 2 s] --> Live[LiveMatchService]
+  Live -- 1. save ball --> DB[(PostgreSQL<br/>Supabase)]
+  Live -- 2. then send --> Hub
+  Live --> Pred[Predictions<br/>lock + score]
+  Worker[Commentary worker<br/>own timer] -- batch call --> LLM[LLM<br/>Gemini]
+  Worker -- line --> Hub
+  API --> Ask[Ask + chat moderation] --> LLM
+  API --> DB
+```
+- One Spring Boot app serves the React build, the REST API and the WebSocket, so everything is on one address.
+- **Every ball is saved before it is sent.** The database is the full record, and the in-memory score is rebuilt from it after a restart.
+- `seq` only ever goes up, even when the match loops, so "send me everything after seq X" always works.
+- The AI is never on the ball's path: balls go out at once, and their commentary follows later.
+
 ## Stack
 React (Vite), Java 17 with Spring Boot 3.5, WebSockets, PostgreSQL (Supabase), deployed on Render with Docker.
 
@@ -74,6 +95,21 @@ Any OpenAI-style API works. Set `LLM_API_KEY` (and `LLM_BASE_URL` / `LLM_MODEL` 
 
 Every ball is saved before it is sent, so the database is always the full record.
 
+## Load test: 50 fans on the live site
+`backend/src/test/java/com/krikbuzz/load/LiveLoadTest.java` (run its `main`, not part of `mvn test`) connects 50 WebSocket fans to the deployed site from India to the Frankfurt server, watches for 60 s, and drops one extra fan for 10 s.
+
+| Check | Result |
+|---|---|
+| Balls that reached all 50 fans | **28 of 28** |
+| Time between the first and last fan getting a ball | median **9 ms**, worst **42 ms** (limit 1,000 ms) |
+| Reconnect replay | dropped after ball 124407, got **23 balls back, in order, no gaps** |
+
+## What breaks first at 100,000 fans, and the fix
+1. **One server's WebSocket connections and memory.** A single small instance can't hold 100k open sockets. Fix: run several instances behind a load balancer, and share balls between them with **Redis pub/sub** (each instance sends to its own fans). Replay still works because it reads from the database.
+2. **Sending time per ball.** One thread writing to 100k sockets gets slow. Fix: spread fans across instances, and drop fans that stop reading (already done: a slow fan is cut off instead of holding up others).
+3. **The database on reconnect storms.** If many fans reconnect at once, each replay is a query. Fix: keep recent balls in memory or Redis, so only fans who were away a long time hit the database.
+4. **AI limits.** Commentary is already one batched call, shared by all fans. Ask is rate-limited per address and answers common questions with no AI; at scale, cache answers per score.
+
 ## Progress
 - [x] Step 1: database schema, auth, roles
 - [x] Step 2: ball simulator, scorecard, `balls?since=`
@@ -82,3 +118,4 @@ Every ball is saved before it is sent, so the database is always the full record
 - [x] Step 5: fan chat, rate limit, AI moderation
 - [x] Step 6: AI commentary, Ask the match
 - [x] Step 7: React mobile UI (live score, ball feed, predictions, leaderboard, chat, ask)
+- [x] Step 8: 50-fan load test on the live site, final README
