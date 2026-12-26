@@ -5,10 +5,18 @@ A real-time cricket match centre with AI commentary, predictions and fan chat.
 ## Stack
 React (Vite), Java 17 with Spring Boot 3.5, WebSockets, PostgreSQL (Supabase), deployed on Render with Docker.
 
+## Project layout
+- `backend/`: Spring Boot API, WebSocket hub, simulator, AI features
+- `frontend/`: React (Vite) mobile-first app
+- `Dockerfile`: builds both. Spring Boot serves the React app, so the app, API and WebSocket share one address.
+
+## Run the frontend (optional, needs Node 22)
+In `frontend`, run `npm install` then `npm run dev`, and open http://localhost:5173. It talks to the backend on port 8080.
+
 ## Run the backend
 1. Copy `backend/.env.example` to `backend/.env` and fill in the values.
 2. In `backend`, run `mvn spring-boot:run`. The tables are created on startup.
-3. Open http://localhost:8080 to watch the live feed.
+3. Open http://localhost:8080/api/health
 
 ## Test
 In `backend`, run `mvn test`. Tests use the database in `.env` and delete what they create.
@@ -73,3 +81,4 @@ Every ball is saved before it is sent, so the database is always the full record
 - [x] Step 4: predictions, locking, scoring, live leaderboard
 - [x] Step 5: fan chat, rate limit, AI moderation
 - [x] Step 6: AI commentary, Ask the match
+- [x] Step 7: React mobile UI (live score, ball feed, predictions, leaderboard, chat, ask)
