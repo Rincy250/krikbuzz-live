@@ -67,7 +67,10 @@ public class LiveLoadTest {
             sockets.add(connect(http, fan, null));
             fans.add(fan);
         }
-        System.out.println("All connected. Watching for " + SECONDS + " seconds ...");
+        // Only balls bowled after every fan is connected are judged.
+        int startSeq = 0;
+        for (Fan f : fans) for (int seq : f.order) startSeq = Math.max(startSeq, seq);
+        System.out.println("All connected (test v2). Judging balls after ball " + startSeq + ". Watching for " + SECONDS + " seconds ...");
 
         // One extra fan drops out for 10 seconds, then reconnects with its last seq.
         Fan dropper = new Fan();
@@ -80,9 +83,12 @@ public class LiveLoadTest {
         WebSocket b = connect(http, back, String.valueOf(lastSeen));
         Thread.sleep((SECONDS - 25) * 1000L);
 
-        // Only judge balls that every fan was connected for: skip the first and last 3 seconds' worth.
+        // Skip the first and last judged ball, in case a fan was still receiving it.
         TreeMap<Integer, List<Long>> bySeq = new TreeMap<>();
-        for (Fan f : fans) f.arrived.forEach((seq, t) -> bySeq.computeIfAbsent(seq, k -> new ArrayList<>()).add(t));
+        final int from = startSeq;
+        for (Fan f : fans) f.arrived.forEach((seq, t) -> {
+            if (seq > from) bySeq.computeIfAbsent(seq, k -> new ArrayList<>()).add(t);
+        });
         if (bySeq.size() < 4) {
             System.out.println("Too few balls arrived. Is the site awake and the simulator on?");
             System.exit(1);
@@ -94,6 +100,7 @@ public class LiveLoadTest {
         for (int seq : judged) {
             List<Long> times = bySeq.get(seq);
             if (times.size() == FANS) complete++;
+            else System.out.println("Ball " + seq + " reached only " + times.size() + " of " + FANS + " fans");
             long spread = (times.stream().max(Long::compare).get() - times.stream().min(Long::compare).get()) / 1_000_000;
             spreads.add(spread);
             worstSpreadMs = Math.max(worstSpreadMs, spread);
