@@ -4,24 +4,33 @@ A real-time cricket match centre with AI commentary, predictions and fan chat.
 
 **Live:** https://krikbuzz-live-49bk.onrender.com (the `demo` match is always live: one ball every ~2 seconds, looping forever)
 
-## Architecture
-```mermaid
-flowchart LR
-  Fan[React app on phone] -- REST /api --> API[Spring Boot]
-  Fan <-- WebSocket /ws --> Hub[MatchHub]
-  Sim[Ball simulator<br/>1 ball / 2 s] --> Live[LiveMatchService]
-  Live -- 1. save ball --> DB[(PostgreSQL<br/>Supabase)]
-  Live -- 2. then send --> Hub
-  Live --> Pred[Predictions<br/>lock + score]
-  Worker[Commentary worker<br/>own timer] -- batch call --> LLM[LLM<br/>Gemini]
-  Worker -- line --> Hub
-  API --> Ask[Ask + chat moderation] --> LLM
-  API --> DB
-```
-- One Spring Boot app serves the React build, the REST API and the WebSocket, so everything is on one address.
-- **Every ball is saved before it is sent.** The database is the full record, and the in-memory score is rebuilt from it after a restart.
-- `seq` only ever goes up, even when the match loops, so "send me everything after seq X" always works.
-- The AI is never on the ball's path: balls go out at once, and their commentary follows later.
+## Test logins
+| Role | Email | Password |
+|---|---|---|
+| Fan | `fan@krikbuzz.demo` | `KrikbuzzFan#2026` |
+| Admin | `admin@krikbuzz.demo` | `KrikbuzzAdmin#2026` |
+
+Anyone can also sign up as a fan. The admin can't be created by sign-up; it comes from `ADMIN_EMAIL` / `ADMIN_PASSWORD` on the server. Logged in as admin, a **Bowl 6 balls** button appears on the scoreboard.
+
+## Feature status
+| Item | Status |
+|---|---|
+| M1 Auth, fan/admin roles checked on the server | Done |
+| M2 Sequenced balls, scoreboard (legal balls only for overs), run rate | Done |
+| M3 Fan-out within 1 s, reconnect replay in order | Done, load-tested with 50 fans (below) |
+| M4 Predictions: lock at over start, one per over, 10/3 points, live leaderboard | Done |
+| M5 Chat: 5 per 10 s, AI moderation with 422 | Done (word filter always on; AI layer when quota allows) |
+| M6 AI commentary that never blocks the feed, grounded Ask | Done. On Gemini's free tier the quota runs out (429); the app then pauses AI for 10 min and uses data-built answers, never invented numbers |
+| M7 Responsive mobile UI, loading/empty/error states, keyboard and screen reader basics | Done |
+| G1 Redis pub/sub across 2 instances | Not built; design in ARCHITECTURE.md |
+| G2 AI innings summary | Not built |
+| Bonus: push, PWA, voice Ask | Not built |
+
+## AI usage log
+- **Coding assistant:** I used Claude (Anthropic) as a step-by-step guide: planning the steps, explaining Spring Boot and WebSocket concepts, drafting code, and debugging test failures and deploy errors. I ran, tested and deployed every step myself, and fixed issues found on my machine and on Render (DB pool limits, a sign-up focus bug, the load test).
+- **AI inside the app:** Gemini through its OpenAI-style API (`LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`), used for commentary, Ask and chat moderation. Guardrails: temperature 0, only stored match data is sent, any answer with a number not in the data is rejected, per-minute budget, 10-minute pause after a 429, safe fallbacks for every feature.
+
+See **ARCHITECTURE.md** for the diagram, data model and trade-offs.
 
 ## Stack
 React (Vite), Java 17 with Spring Boot 3.5, WebSockets, PostgreSQL (Supabase), deployed on Render with Docker.
