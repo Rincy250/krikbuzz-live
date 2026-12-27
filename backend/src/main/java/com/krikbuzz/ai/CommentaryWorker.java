@@ -39,6 +39,10 @@ public class CommentaryWorker {
     private final MatchHub hub;
     private final ObjectMapper json;
 
+    @org.springframework.beans.factory.annotation.Value("${app.commentary-ai-every-ms:120000}")
+    long aiEveryMs;
+    private long lastAiCall;
+
     public CommentaryWorker(LiveMatchService live, LlmClient llm, MatchHub hub, ObjectMapper json) {
         this.live = live;
         this.llm = llm;
@@ -55,7 +59,12 @@ public class CommentaryWorker {
             // 1. The newest balls first: one AI call writes all their lines.
             List<Ball> fresh = balls.withoutCommentary(matchId, last - AI_BATCH, last, AI_BATCH);
             if (!fresh.isEmpty()) {
-                Map<Integer, String> aiLines = askAi(fresh);
+                long now = System.currentTimeMillis();
+                Map<Integer, String> aiLines = Map.of();
+                if (now - lastAiCall >= aiEveryMs) {
+                    lastAiCall = now;
+                    aiLines = askAi(fresh);
+                }
                 for (Ball b : fresh) {
                     String line = aiLines.get(b.seq());
                     if (line != null) save(balls, matchId, b, line, "ai");

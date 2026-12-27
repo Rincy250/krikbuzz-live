@@ -34,6 +34,8 @@ public class LlmClient {
     private final String model;
     private final int maxPerMinute;
     private final Deque<Long> recentCalls = new ArrayDeque<>();
+    /** After a 429 (quota used up) every AI call is skipped until this time. */
+    private volatile long pausedUntil;
 
     public LlmClient(@Value("${app.llm-base-url}") String baseUrl,
                      @Value("${app.llm-api-key}") String apiKey,
@@ -51,7 +53,7 @@ public class LlmClient {
 
     /** Asks the model. Empty if the AI is off, over budget, too slow or returned an error. */
     public Optional<String> complete(String system, String user, int maxTokens, Duration timeout) {
-        if (!enabled() || !takeBudget()) return Optional.empty();
+        if (!enabled() || System.currentTimeMillis() < pausedUntil || !takeBudget()) return Optional.empty();
         try {
             String body = json.writeValueAsString(Map.of(
                     "model", model,
@@ -67,6 +69,11 @@ public class LlmClient {
                     .POST(HttpRequest.BodyPublishers.ofString(body))
                     .build();
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 429) {
+                pausedUntil = System.currentTimeMillis() + 10 * 60_000;
+                log.warn("AI quota used up (429). Pausing AI calls for 10 minutes; plain answers meanwhile.");
+                return Optional.empty();
+            }
             if (response.statusCode() != 200) {
                 log.warn("AI returned {}: {}", response.statusCode(), shorten(response.body()));
                 return Optional.empty();

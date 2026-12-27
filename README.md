@@ -77,7 +77,8 @@ Any OpenAI-style API works. Set `LLM_API_KEY` (and `LLM_BASE_URL` / `LLM_MODEL` 
 
 ## AI commentary
 - Written on its own timer, so the live feed **never waits for the AI**. Balls go out first; their line follows as `{"type":"commentary","seq":...}`.
-- All new balls go to the AI in **one call** (default every 15 s), to stay inside the free plan.
+- Every 15 s, all new balls get a line. The AI writes them in **one batched call**, at most once every 2 minutes (`COMMENTARY_AI_EVERY_MS`), so a free plan's daily quota lasts all day. Balls in between get a plain line from the data.
+- If the AI provider says the quota is used up (429), all AI calls pause for 10 minutes and every feature falls back safely.
 - The AI sees only each ball's facts: over, bowler, batter, runs, extras, wicket.
 - **Guardrail:** a line with any number not in that ball's data is thrown away. That ball, and any ball the AI can't reach (AI off, over its limit, or after a restart), gets a plain line written from the data. So every ball has a line, and no line invents a number.
 
